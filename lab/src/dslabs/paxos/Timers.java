@@ -5,9 +5,10 @@ import lombok.Data;
 
 @Data
 final class ClientTimer implements Timer {
-  static final int CLIENT_RETRY_MILLIS = 100;
+    static final int CLIENT_RETRY_MILLIS = 100;
 
-  // Your code here...
+    // TODO: add fields for client timer ...
+    private final int sequenceNum;
 }
 
-// Your code here...
+// TODO: add more timers here ...

@@ -1,12 +1,8 @@
 package dslabs.paxos;
 
 public enum PaxosLogSlotStatus {
-  /** No command is known by the server for this slot. */
-  EMPTY,
-  /** A command has been tentatively accepted by this server. */
-  ACCEPTED,
-  /** The server knows a command to be permanently chosen for this slot. */
-  CHOSEN,
-  /** The command in this slot has been garbage-collected at the server. */
-  CLEARED
+    EMPTY,    // no command is known by the server for this slot
+    ACCEPTED, // a command has been tentatively accepted by this server
+    CHOSEN,   // the server knows a command to be permanently chosen for this slot
+    CLEARED;  // the command in this slot has been garbage-collected at the server
 }
