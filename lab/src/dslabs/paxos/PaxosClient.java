@@ -1,94 +1,123 @@
 package dslabs.paxos;
 
+import com.google.common.base.Objects;
+import dslabs.atmostonce.AMOCommand;
+import dslabs.atmostonce.AMOResult;
 import dslabs.framework.Address;
 import dslabs.framework.Client;
 import dslabs.framework.Command;
 import dslabs.framework.Node;
 import dslabs.framework.Result;
+import java.util.HashMap;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
-import lombok.extern.java.Log;
+import dslabs.shardmaster.ShardMaster;
 
-import static dslabs.paxos.ClientTimer.CLIENT_RETRY_MILLIS;
-
-@Log
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
 public final class PaxosClient extends Node implements Client {
-    private final Address[] servers;
+  private final Address[] servers;
 
-    //TODO: declare fields for your implementation ...
-    private PaxosRequest paxosRequest;
-    private PaxosReply paxosReply;
-    private int sequenceNumber;
+  // Your code here...
+  private final Address clientaddress;
+  public AMOCommand comm;
+  private Result res;
+  int sequenceNum=0;//initialize
+  private PaxosRequest req;
+  HashMap<Address,Integer> map2=new HashMap< Address,Integer>();//record (Address,seqNum)
 
-    /* -------------------------------------------------------------------------
-        Construction and Initialization
-       -----------------------------------------------------------------------*/
-    public PaxosClient(Address address, Address[] servers) {
-        super(address);
-        this.servers = servers;
-        this.sequenceNumber = -1;
-        this.paxosRequest = null;
-        this.paxosReply = null;
+  /* -----------------------------------------------------------------------------------------------
+   *  Construction and Initialization
+   * ---------------------------------------------------------------------------------------------*/
+  public PaxosClient(Address address, Address[] servers) {
+    super(address);
+    this.servers = servers;
+    this.clientaddress=address;
+  }
+
+  @Override
+  public synchronized void init() {
+    // No need to initialize
+  }
+
+  /* -----------------------------------------------------------------------------------------------
+   *  Client Methods
+   * ---------------------------------------------------------------------------------------------*/
+  @Override
+  public synchronized void sendCommand(Command operation) {
+    // Your code here...
+    //Command com = (Command) operation;
+    sequenceNum++;
+    this.comm= new AMOCommand(operation,sequenceNum,this.clientaddress);
+    req=new PaxosRequest(comm);
+    for(Address add:servers){//send to all replicas
+      this.send(req,add);
     }
+    this.set(new ClientTimer(comm),ClientTimer.CLIENT_RETRY_MILLIS);
+  }
 
-    @Override
-    public synchronized void init() {
-        // No need to initialize
+  @Override
+  public synchronized boolean hasResult() {
+    // Your code here...
+    return Objects.equal(map2.get(clientaddress),AMOCommand.getSequenceNum(comm));
+  }
+
+  @Override
+  public synchronized Result getResult() throws InterruptedException {
+    // Your code here...
+    while (!hasResult()) {
+      this.wait();
     }
+    return res;
+  }
 
-    /* -------------------------------------------------------------------------
-        Public methods
-       -----------------------------------------------------------------------*/
-    @Override
-    public synchronized void sendCommand(Command operation) {
-        // TODO: send command ...
-        this.sequenceNumber += 1;
-        AMOCommand amoCommand = new AMOCommand(operation, this.address(), this.sequenceNumber);
-        this.paxosRequest = new PaxosRequest(this.address().toString(), this.sequenceNumber, amoCommand);
-        for (Address server : this.servers)
-            send(this.paxosRequest, server);
-        set(new ClientTimer(this.sequenceNumber), CLIENT_RETRY_MILLIS);
-    }
+  /* -----------------------------------------------------------------------------------------------
+   * Message Handlers
+   * ---------------------------------------------------------------------------------------------*/
+  private synchronized void handlePaxosReply(PaxosReply m, Address sender) {
+    Result r = m.result();
+    System.out.println("Result: " + r);
 
-    @Override
-    public synchronized boolean hasResult() {
-        // TODO: check result available ...
-        return this.paxosReply != null;
-    }
+    if (r instanceof AMOResult) {
+        // If already AMOResult
+        AMOResult ar = (AMOResult) r;
+        this.res = ar;
 
-    @Override
-    public synchronized Result getResult() throws InterruptedException {
-        // TODO: get result ...
-        while (this.paxosReply == null)
-            wait();
-        Result result = ((AMOResult) this.paxosReply.result()).result();
-        this.paxosReply = null;
-        return result;
-    }
-
-    /* -------------------------------------------------------------------------
-        Message Handlers
-       -----------------------------------------------------------------------*/
-    private synchronized void handlePaxosReply(PaxosReply m, Address sender) {
-        // TODO: handle paxos server reply ...
-        if (paxosRequest != null && m.sequenceNum() == this.paxosRequest.sequenceNum()) {
-            this.paxosRequest = null;
-            this.paxosReply = m;
-            notify();
+        if (!Objects.equal(map2.get(AMOResult.getAddress(ar)), AMOResult.getSequenceNum(ar))) {
+            map2.put(AMOResult.getAddress(ar), AMOResult.getSequenceNum(ar));
         }
+    } else if (r instanceof ShardMaster.Ok || r instanceof ShardMaster.Error) {
+        // Directly a ShardMaster result, store as-is
+        this.res = r;
+    } else {
+        throw new IllegalStateException("Unexpected result type: " + r.getClass());
     }
 
-    /* -------------------------------------------------------------------------
-        Timer Handlers
-       -----------------------------------------------------------------------*/
-    private synchronized void onClientTimer(ClientTimer t) {
-        // TODO: handle client request timeout ...
-        if (paxosRequest != null && t.sequenceNum() == this.paxosRequest.sequenceNum()) {
-            for (Address server : this.servers)
-                send(this.paxosRequest, server);
-            set(t, CLIENT_RETRY_MILLIS);
-        }
+    notifyAll();
+}
+
+
+
+
+
+
+
+
+  /* -----------------------------------------------------------------------------------------------
+   *  Timer Handlers
+   * ---------------------------------------------------------------------------------------------*/
+  private synchronized void onClientTimer(ClientTimer t) {
+    AMOCommand comm = t.command();
+    // If we already got a reply, don't resend
+    if (hasResult()) {
+        return;
     }
+    // Resend the last PaxosRequest to all servers
+    for (Address add : servers) {
+        send(req, add);
+    }
+    // Schedule a new retry timer
+    set(new ClientTimer(comm), ClientTimer.CLIENT_RETRY_MILLIS);
+  }
+
 }

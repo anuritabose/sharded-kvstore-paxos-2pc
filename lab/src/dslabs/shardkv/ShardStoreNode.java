@@ -1,10 +1,11 @@
 package dslabs.shardkv;
 
+import java.util.Collections;
+import java.util.LinkedList;
+
 import dslabs.framework.Address;
 import dslabs.framework.Message;
 import dslabs.framework.Node;
-import java.util.Collections;
-import java.util.LinkedList;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;

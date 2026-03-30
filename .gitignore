@@ -36,3 +36,7 @@ Desktop.ini
 .gradle/
 # submission check
 submission_check.txt
+
+# local artifacts
+bin/
+*.zip
