@@ -4,10 +4,6 @@ Distributed key-value storage system built for CS7210 using the DSLabs framework
 The project implements fault-tolerant replication, shard reconfiguration, and
 cross-shard transactions in Java.
 
-> [!IMPORTANT]
-> This repository contains course lab solution code. Keep this repository
-> **private** unless your course policy explicitly allows public sharing.
-
 ## What This Project Implements
 
 - **At-most-once semantics** for client operations.
